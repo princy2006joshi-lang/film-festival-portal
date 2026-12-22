@@ -1,0 +1,470 @@
+{
+  "info": {
+    "_postman_id": "dfe8cf81-8b5d-4abe-a2c2-8a03cf2c017b",
+    "name": "Film Festival Portal - Complete API Testing",
+    "description": "Minimal end-to-end API checks. Set the organizerEmail and organizerPassword collection variables to the configured bootstrap credentials before running. Run in order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "filmmakerToken", "value": "" },
+    { "key": "organizerToken", "value": "" },
+    { "key": "reviewerToken", "value": "" },
+    { "key": "entryId", "value": "" },
+    { "key": "festivalId", "value": "" },
+    { "key": "reviewerId", "value": "" },
+    { "key": "assignmentId", "value": "" },
+    { "key": "filmmakerEmail", "value": "" },
+    { "key": "filmmakerPassword", "value": "" },
+    { "key": "organizerEmail", "value": "" },
+    { "key": "organizerPassword", "value": "" },
+    { "key": "reviewerEmail", "value": "" },
+    { "key": "reviewerPassword", "value": "" },
+    { "key": "notificationId", "value": "" },
+    { "key": "deadline", "value": "" },
+    { "key": "festivalStart", "value": "" },
+    { "key": "festivalEnd", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Health is up', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('UP'); });"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Register filmmaker",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "pm.collectionVariables.set('filmmakerEmail', 'postman-film-' + Date.now() + '@example.test');",
+              "pm.collectionVariables.set('filmmakerPassword', 'Postman-Film-2026!');"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('Filmmaker registered', function () { pm.response.to.have.status(201); });",
+              "const b = pm.response.json();",
+              "pm.test('Public registration assigns FILMMAKER and returns JWT', function () { pm.expect(b.role).to.eql('FILMMAKER'); pm.expect(b.token).to.be.a('string').and.not.empty; });",
+              "pm.collectionVariables.set('filmmakerToken', b.token);",
+              "pm.collectionVariables.set('filmmakerId', String(b.userId));"
+            ] } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Postman Filmmaker\",\n  \"email\": \"{{filmmakerEmail}}\",\n  \"password\": \"{{filmmakerPassword}}\",\n  \"role\": \"ORGANIZER\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        },
+        {
+          "name": "Login bootstrap organizer",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Bootstrap organizer login succeeds', function () { pm.response.to.have.status(200); });",
+            "const b = pm.response.json();",
+            "pm.test('Login is an organizer and returns JWT', function () { pm.expect(b.role).to.eql('ORGANIZER'); pm.expect(b.token).to.be.a('string').and.not.empty; });",
+            "pm.collectionVariables.set('organizerToken', b.token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{organizerEmail}}\",\n  \"password\": \"{{organizerPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Festivals",
+      "item": [
+        {
+          "name": "Create festival",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };",
+              "pm.collectionVariables.set('deadline', day(30));",
+              "pm.collectionVariables.set('festivalStart', day(60));",
+              "pm.collectionVariables.set('festivalEnd', day(62));"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('Organizer creates festival', function () { pm.response.to.have.status(201); });",
+              "const b = pm.response.json();",
+              "pm.test('Festival id is returned', function () { pm.expect(b.id).to.exist; });",
+              "pm.collectionVariables.set('festivalId', String(b.id));"
+            ] } }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Film Festival\",\n  \"description\": \"Collection test fixture\",\n  \"location\": \"Test City\",\n  \"submissionDeadline\": \"{{deadline}}\",\n  \"startDate\": \"{{festivalStart}}\",\n  \"endDate\": \"{{festivalEnd}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/festivals"
+          }
+        },
+        {
+          "name": "Filmmaker cannot create festival",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Non-organizer is forbidden', function () { pm.response.to.have.status(403); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Forbidden Festival\",\n  \"location\": \"Test City\",\n  \"submissionDeadline\": \"{{deadline}}\",\n  \"startDate\": \"{{festivalStart}}\",\n  \"endDate\": \"{{festivalEnd}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/festivals"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Filmmaker Submissions",
+      "item": [
+        {
+          "name": "Create and submit entry",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Entry created', function () { pm.response.to.have.status(201); });",
+            "const b = pm.response.json();",
+            "pm.test('Entry starts as DRAFT', function () { pm.expect(b.status).to.eql('DRAFT'); });",
+            "pm.collectionVariables.set('entryId', String(b.id));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Postman Test Film\",\n  \"synopsis\": \"A test film\",\n  \"category\": \"Drama\",\n  \"screeningUrl\": \"https://example.test/film\",\n  \"posterUrl\": \"https://example.test/poster.jpg\",\n  \"festivalId\": {{festivalId}}\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/entries"
+          }
+        },
+        {
+          "name": "Submit entry",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Entry submitted', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('SUBMITTED'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/entries/{{entryId}}/submit"
+          }
+        },
+        {
+          "name": "Submitted entry cannot be edited",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Submitted entry edit is rejected', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().message).to.include('Only draft entries'); });"
+          ] } }],
+          "request": {
+            "method": "PUT",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Must not update\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/entries/{{entryId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviewer Management",
+      "item": [
+        {
+          "name": "Create reviewer",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "pm.collectionVariables.set('reviewerEmail', 'postman-reviewer-' + Date.now() + '@example.test');",
+              "pm.collectionVariables.set('reviewerPassword', 'Postman-Review-2026!');"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "pm.test('Reviewer created', function () { pm.response.to.have.status(201); });",
+              "const b = pm.response.json();",
+              "pm.test('Created account has REVIEWER role', function () { pm.expect(b.role).to.eql('REVIEWER'); });",
+              "pm.collectionVariables.set('reviewerId', String(b.id));"
+            ] } }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Postman Reviewer\",\n  \"email\": \"{{reviewerEmail}}\",\n  \"password\": \"{{reviewerPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/admin/reviewers"
+          }
+        },
+        {
+          "name": "Login reviewer",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Reviewer login succeeds', function () { pm.response.to.have.status(200); });",
+            "const b = pm.response.json();",
+            "pm.test('Login returns reviewer JWT', function () { pm.expect(b.role).to.eql('REVIEWER'); pm.expect(b.token).to.be.a('string').and.not.empty; });",
+            "pm.collectionVariables.set('reviewerToken', b.token);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{reviewerEmail}}\",\n  \"password\": \"{{reviewerPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jury Assignments",
+      "item": [
+        {
+          "name": "Assign entry to reviewer",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Assignment created', function () { pm.response.to.have.status(201); });",
+            "pm.collectionVariables.set('assignmentId', String(pm.response.json().id));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"entryId\": {{entryId}},\n  \"reviewerId\": {{reviewerId}}\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/jury/assignments"
+          }
+        },
+        {
+          "name": "Reviewer sees assignment",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Reviewer can list assignments', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().some(function (a) { return String(a.id) === pm.collectionVariables.get('assignmentId'); })).to.eql(true); });"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{reviewerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/jury/assignments/my"
+          }
+        },
+        {
+          "name": "Duplicate assignment is rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Duplicate reviewer assignment returns 400', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().message).to.include('already assigned'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"entryId\": {{entryId}},\n  \"reviewerId\": {{reviewerId}}\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/jury/assignments"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviews",
+      "item": [
+        {
+          "name": "Submit score 8 and notes",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Review submitted with score and notes', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().score).to.eql(8); pm.expect(pm.response.json().notes).to.eql('Postman review notes'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{reviewerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"score\": 8,\n  \"notes\": \"Postman review notes\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/jury/assignments/{{assignmentId}}/review"
+          }
+        },
+        {
+          "name": "Organizer reads review score and notes",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Organizer can read submitted review', function () { pm.response.to.have.status(200); const r = pm.response.json().find(function (x) { return String(x.id) === pm.collectionVariables.get('assignmentId'); }); pm.expect(r).to.exist; pm.expect(r.score).to.eql(8); pm.expect(r.notes).to.eql('Postman review notes'); });"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/jury/entries/{{entryId}}/reviews"
+          }
+        },
+        {
+          "name": "Score 0 is rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Score below range returns 400', function () { pm.response.to.have.status(400); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{reviewerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"score\": 0,\n  \"notes\": \"Invalid score\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/jury/assignments/{{assignmentId}}/review"
+          }
+        },
+        {
+          "name": "Score 11 is rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Score above range returns 400', function () { pm.response.to.have.status(400); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{reviewerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"score\": 11,\n  \"notes\": \"Invalid score\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/jury/assignments/{{assignmentId}}/review"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Selection Decisions",
+      "item": [
+        {
+          "name": "Unpublished decision is hidden from filmmaker",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Unpublished decision returns 403', function () { pm.response.to.have.status(403); });"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/decisions/{{entryId}}"
+          }
+        },
+        {
+          "name": "Shortlist entry",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Organizer shortlists entry', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('SHORTLISTED'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/decisions/{{entryId}}/shortlist"
+          }
+        },
+        {
+          "name": "Publish SELECTED decision",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Decision published as SELECTED', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().decision).to.eql('SELECTED'); pm.expect(pm.response.json().published).to.eql(true); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"SELECTED\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/decisions/{{entryId}}/publish"
+          }
+        },
+        {
+          "name": "Duplicate publication is idempotent",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Repeat publication preserves first decision', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().message).to.eql('Decision was already published'); pm.expect(pm.response.json().decision).to.eql('SELECTED'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{organizerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"decision\": \"DECLINED\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/decisions/{{entryId}}/publish"
+          }
+        },
+        {
+          "name": "Filmmaker sees published decision",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Published SELECTED decision is visible', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().decision).to.eql('SELECTED'); pm.expect(pm.response.json().published).to.eql(true); });"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/decisions/{{entryId}}"
+          }
+        },
+        {
+          "name": "Review is frozen after publication",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Post-publication review is rejected', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().message).to.include('frozen'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{reviewerToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"score\": 9,\n  \"notes\": \"Must remain unchanged\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/jury/assignments/{{assignmentId}}/review"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Find one decision notification",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Notification list returns 200', function () { pm.response.to.have.status(200); });",
+            "const matches = pm.response.json().filter(function (n) { return String(n.entry.id) === pm.collectionVariables.get('entryId') && n.type === 'DECISION_PUBLISHED'; });",
+            "pm.test('Exactly one notification was created', function () { pm.expect(matches.length).to.eql(1); });",
+            "if (matches.length) pm.collectionVariables.set('notificationId', String(matches[0].id));"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/notifications"
+          }
+        },
+        {
+          "name": "Mark notification read",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Notification marked read', function () { pm.response.to.have.status(200); pm.expect(pm.response.json().read).to.eql(true); });"
+          ] } }],
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{filmmakerToken}}", "type": "string" }] },
+            "url": "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Security Tests",
+      "item": [
+        {
+          "name": "Missing JWT is rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Missing JWT returns 401', function () { pm.response.to.have.status(401); });"
+          ] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" }
+        },
+        {
+          "name": "Invalid JWT is rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Invalid JWT returns 401', function () { pm.response.to.have.status(401); });"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer invalid.jwt.token" }],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Negative Tests",
+      "item": [
+        {
+          "name": "Invalid login credentials",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Invalid credentials return 401 with message', function () { pm.response.to.have.status(401); pm.expect(pm.response.json().message).to.eql('Invalid email or password'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{filmmakerEmail}}\",\n  \"password\": \"incorrect-password\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Duplicate filmmaker email is rejected",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('Duplicate registration returns 400', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().message).to.include('Email already registered'); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"fullName\": \"Duplicate Filmmaker\",\n  \"email\": \"{{filmmakerEmail}}\",\n  \"password\": \"{{filmmakerPassword}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/v1/auth/register"
+          }
+        }
+      ]
+    }
+  ]
+}
